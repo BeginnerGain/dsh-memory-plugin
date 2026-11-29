@@ -1,0 +1,4 @@
+# Insert the cross-session memory plugin into the profile.
+- insert:
+    - id: memory-plugin
+      name: 'dsh-memory-plugin'

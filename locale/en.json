@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Memory",
+    "description": "Cross-session long-term memory: tiers durable facts, recalls resident and relevant ones in every session, extracts new ones at the end of each turn, and exposes maintenance, snapshots, and health diagnostics through the memory / memory_admin tools."
+  }
+}
