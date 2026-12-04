@@ -154,7 +154,7 @@ assert.equal(capAutomatedLayer('self', undefined), 'self', 'no origin means a ma
 
 // 7. rescore keeps an anchor but cannot add one (source-level check: it has no
 //    model in this harness, so the invariant is pinned where it is written).
-const operationsSource = await readFile(new URL('../lib/operations.js', import.meta.url), 'utf8')
+const operationsSource = await readFile(new URL('../lib/ops-rescore.js', import.meta.url), 'utf8')
 assert.match(
   operationsSource,
   /const nextAnchor = record\.anchor === true/,

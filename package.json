@@ -1,6 +1,6 @@
 {
   "name": "dsh-memory-plugin",
-  "version": "0.5.14",
+  "version": "0.6.1",
   "private": true,
   "description": "Cross-session long-term memory for DeepSeek Harness: tiered durable records recalled into the system prompt, extracted automatically at turn end, and maintained through the memory and memory_admin tools.",
   "type": "module",

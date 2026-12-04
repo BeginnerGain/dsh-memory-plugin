@@ -1,6 +1,6 @@
 # dsh-memory-plugin
 
-[![Version 0.5.14](https://img.shields.io/badge/version-0.5.14-blue)](https://github.com/BeginnerGain/dsh-memory-plugin/releases)
+[![Version 0.6.1](https://img.shields.io/badge/version-0.6.1-blue)](https://github.com/BeginnerGain/dsh-memory-plugin/releases)
 
 Cross-session long-term memory for DeepSeek Harness: durable, tiered records recalled into the system prompt, extracted automatically at the end of each turn, and governed through two model-facing tools — with snapshots, reversible archiving, and visible subsystem health.
 
@@ -94,7 +94,8 @@ Each turn, the recent user text can add up to `dynamicMaxRecords` extra cards (d
 - **bare numbers are not topic terms** (`10` sits in a thousand records: "10 条判据", "1024x1024"); a code that *is* meant as an identifier still matters through the identifier rule below;
 - rare terms weigh more — `log1p(pool / occurrences)` — so a term every record shares identifies nothing;
 - a card whose matched terms are a subset of a strictly stronger card's is dropped (dominance);
-- when the turn names an identifier (`402`, `p0-2`), a card must contain it; if **no** candidate does, nothing is admitted.
+- when the turn names an identifier (`402`, `p0-2`), a card must contain it; if **no** candidate does, nothing is admitted;
+- **documents are recalled through their subject, not their body.** A record longer than 600 characters shows only its opening in a ~220-character card, so a body word is not evidence — such a record enters only when the turn hits at least two terms inside its title, summary and tags. On a live store this both drops conversational false recalls and fixes wrong ones: asking about 「订单服务」 used to admit the 「库存服务」 entry because both bodies mention the name. The trade-off is that asking about a detail by name (a parameter inside a long note) no longer injects that note — use `memory search`. Identifier anchoring still reads the full body, so a named code still reaches its document.
 
 Mixed-script runs are split before tokenizing: `插件有bug吗` used to be one term, so it could only match a record containing that exact string — a term nobody can hit is not a term.
 
@@ -224,14 +225,24 @@ Each record is a readable JSON document. Deleting the directory resets the memor
 | `lib/debug-log.js` | the keyed, rotating one-line log and its in-memory ring |
 | `lib/bootstrap.js` | startup: index agreement, self-check, replay, baseline |
 | `lib/prompt-injection.js` | the injected block and its rebuild-on-write cache |
-| `lib/turn-loop.js` | message / turn-end / compaction handling, and the cool-down |
-| `lib/injection-counter.js` | the batched "this card was shown" counter |
+| `lib/turn-loop.js` | message / turn-end / compaction handling |
+| `lib/seed-text.js` · `lib/admission.js` | what the user actually said / which cards answer this turn |
+| `lib/cooldown.js` · `lib/injection-counter.js` · `lib/inject-count.js` | "already shown" and "was shown" bookkeeping |
 | `lib/actions.js` | read-only guard, per-result helpers, routing |
 | `lib/actions-core.js` | the ten daily actions the `memory` tool advertises |
-| `lib/actions-admin.js` | the twenty `memory_admin` actions |
-| `lib/store.js` · `lib/operations.js` · `lib/tiers.js` | data, write path, recall policy |
+| `lib/actions-admin.js` + `lib/admin-review.js` · `admin-governance.js` · `admin-versions.js` · `admin-bulk.js` · `admin-diagnostics.js` | the twenty `memory_admin` actions, grouped by what a mistake costs |
+| `lib/store.js` + `store-open.js` · `store-writes.js` · `store-logs.js` · `store-history.js` · `store-forgotten.js` · `store-export.js` | durable data: open/fence, the write queue, logs, version files, blocklist, Markdown mirror |
+| `lib/operations.js` + `ops-write.js` · `ops-review.js` · `ops-lifecycle.js` · `ops-merge.js` · `ops-links.js` · `ops-usage.js` · `ops-rescore.js` · `ops-evidence.js` · `ops-history.js` · `ops-index.js` | the write path: save/update, review queue, archive/invalidate, merge, links, counters, rescoring |
+| `lib/tier.js` · `lib/evidence.js` · `lib/digest.js` · `lib/record-view.js` | recall policy, provenance, prompt wording, tool view |
+| `lib/fields.js` · `lib/stored.js` · `lib/hashing.js` · `lib/lookup.js` | parsing tool arguments, normalizing stored shapes, hashes, lookups |
+| `lib/search.js` + `index-file.js` · `lib/tokenize.js` · `lib/queries.js` · `lib/graph.js` | inverted index and its file, tokenization, full-scan browse, relations |
+| `lib/extract.js` + `extract-stats.js` · `extract-save.js` · `model-call.js` · `session-transcript.js` · `prompts.js` | post-turn extraction, its auxiliary call, and its diagnostics |
+| `lib/snapshot.js` · `lib/tool-schema.js` · `lib/faults.js` | recovery points, the tool surface, fault lines |
+| `lib/constants.js` + `schema.js` · `tool-text.js` | runtime numbers, the output contract, the prose the model reads |
 
-The split follows the tool surface: `CORE_ACTIONS` in `lib/tool-schema.js` is what `memory` advertises, `ADMIN_ACTIONS` is what `memory_admin` advertises, so a bug report ("save lost my note") and a reader both start in the same file. Both tools still share one dispatcher and therefore one store; the schema narrows the surface, it does not fence it.
+Seven files are compatibility barrels for paths older code (and tests) still import: `lib/constants.js`, `lib/normalize.js`, `lib/tiers.js`, `lib/graph.js`, `lib/extract.js`, `lib/admission.js` and `lib/utils.js` only re-export the modules that now own each function. New code should import the owning module.
+
+The split follows the tool surface: `CORE_ACTIONS` in `lib/tool-schema.js` is what `memory` advertises, `ADMIN_ACTIONS` is what `memory_admin` advertises, so a bug report ("save lost my note") and a reader both start in the same file. Both tools still share one dispatcher and therefore one store; the schema narrows the surface, it does not fence it. Below the tool surface the split follows the *question*: a module owns "is this record resident", "what is in the store", or "how does this get written" — not a range of lines.
 
 ## Limits
 
@@ -242,6 +253,26 @@ The split follows the tool surface: `CORE_ACTIONS` in `lib/tool-schema.js` is wh
 - A preview shows the card body (≤ 220 characters); the stored record is unchanged and `get` always returns it whole.
 - **Changing `lib/` requires restarting DSH** — the host loads plugin code at startup and does not hot-reload it.
 - `rescore` uses one auxiliary model call per 4 records.
+
+## Changes in 0.6.1
+
+No store format change. One recall fix:
+
+- **Word-boundary fragments are no longer evidence.** The CJK tokenizer slides a two-character window, so a sentence also yields pairs that straddle a word boundary — 「吃完了，那句就是我发出来测试的」 produces 句就 / 试的 / 我发 / 来测. Rarity weighting then made those *stronger* than real terms (句就 and 试的 are rarer than 测试), so one real word plus one fragment cleared the two-term threshold and admitted three unrelated cards. A bigram containing a function character (的 / 了 / 着 / 就 / 是 / 在 / 我 / 这 / 那 …) is now treated as a suspected fragment: it still adds to the ranking score, but it cannot count toward `minTerms`. Real words that contain such a character (存在 / 现在 / 了解 / 目的 / 实在 …) are exempt through a small list, so philosophical vocabulary keeps working. Measured against a live store: the three chat turns now admit nothing, while 订单服务 / 库存服务 / 灰度发布 / 连接池 / 存在 still recall. `explainAdmission` reports the new reason `only word-boundary fragments matched`.
+
+Tests: `test/admission-selftest.mjs` §19 pins the rule and its exceptions. `npm test` runs 41 suites — 39 `*-selftest` files (including the optional real-host smoke test, which skips cleanly when no packaged runtime is installed), plus the end-to-end regression run and the real-store migration run.
+
+## Changes in 0.6.0
+
+No record migration; the derived index is rebuilt on restart (`INDEX_VERSION` 5 → 6). Recall behaviour changes:
+
+- **Documents are recalled through their subject.** A record longer than 600 characters is matched against its title, summary and tags only; its body is not evidence. A 220-character card shows the opening of a 3000-character note, so a body word says nothing about whether the turn is about it. Measured: asking about 「订单服务」 used to admit the 「库存服务」 entry because both bodies mention the name; subject matching selects the right one and admits no document at all for ordinary conversation. The trade-off is documented: asking about a detail by name (a parameter inside a long note) no longer injects that note — use `memory search`.
+- **Dominance no longer compares documents with short records.** Their match texts are different things, so their term counts are not comparable; a document used to be dropped by a short card with more words.
+- **Function words are filtered by class, not one at a time.** Pronouns and determiners (那句 / 这种), copulas (就是 / 是我), directional complements (出来 / 起来), time words (今天 / 刚才), acknowledgements (好吧) and connectives (不过 / 而且). A live turn admitted three unrelated cards on 「那句」+「是我」 and 「就是」+「出来」 alone.
+- **Unconfirmed inferences leave dynamic recall after 60 days.** A `contextual` record with no `user_statement` or `tool_observation` evidence stops being injected once it is older than `INFERRED_TTL_MS` (60 days). Nothing is deleted and `memory search` still returns it; the rule exists because a stored hypothesis reads like a finding and gets acted on. Implemented as `isStaleInference` in `lib/tier.js`.
+- **New top-level category `阅读记录`.** `INDEX_CATEGORIES` is now 12 entries (the generic set plus 阅读记录) and `INDEX_VERSION` is 6, so the index rebuilds on the next start.
+
+Tests: `test/stale-inference-selftest.mjs` added, and `test/admission-selftest.mjs` pins the document and function-word rules. `npm test` grew to 31 suites with that release.
 
 ## Changes in 0.5.14
 

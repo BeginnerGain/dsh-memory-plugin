@@ -69,7 +69,7 @@ if (stats.count < 34) {
   process.exit(0)
 }
 const archivedCount = Number(/(\d+) archived/.exec(stats.message)?.[1] ?? 0)
-assert.ok(Number.isFinite(archivedCount), 'stats reports an archived count')
+assert.ok(archivedCount >= 10, `archived records: ${archivedCount}`)
 const all = await registered.tool.execute({ action: 'list', status: 'all', limit: 50 }, exec)
 assert.ok(all.memories.every((memory) => typeof memory.layer === 'string'))
 assert.ok(all.memories.every((memory) => memory.review === 'none'))

@@ -85,8 +85,8 @@ assert.ok(!formatPromptLine(allDup, 220).includes('[tags:'), 'no empty brackets'
 assert.ok(!formatPromptLine(allDup, 220).includes('[]'), 'no empty brackets')
 
 // 2b. Parent and child of the same category: the child already says the parent.
-const nested = record({ title: '别的东西', tags: ['技术架构', '技术架构/记忆系统', '记忆系统/评估'] })
-assert.deepEqual(promptTags(nested), ['技术架构/记忆系统', '记忆系统/评估'], 'a parent tag is dropped when its child is present')
+const nested = record({ title: '别的东西', tags: ['项目事实', '项目事实/记忆系统', '记忆系统/评估'] })
+assert.deepEqual(promptTags(nested), ['项目事实/记忆系统', '记忆系统/评估'], 'a parent tag is dropped when its child is present')
 
 // 3. Header: how much of the store is shown, and nothing about budgets.
 const one = resident('m-one', { title: '常驻一条' })

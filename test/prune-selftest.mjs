@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict'
-import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { apply } from '../index.js'
 
-// Throwaway DSH_HOME inside the OS temp directory so the real store is never touched.
-const root = join(tmpdir(), 'dsh-memory-prune-selftest-home')
+// Throwaway DSH_HOME under the OS temp directory so the real store is never touched.
+const root = await mkdtemp(join(tmpdir(), 'dsh-memory-prune-'))
 const exportDir = join(root, 'storages', 'memory', 'export')
 const recordsDir = join(exportDir, 'records')
-await rm(root, { recursive: true, force: true })
 await mkdir(recordsDir, { recursive: true })
 process.env.DSH_HOME = root
 

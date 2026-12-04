@@ -71,28 +71,28 @@ assert.equal(newRec.memories[0].invalidatedAt, '', 'new save must not inherit in
 const overlaps = await run({ action: 'overlaps' })
 assert.equal(overlaps.count, 0, 'overlaps must exclude invalidated records')
 
-// 2. Sub-category tags (e.g. 技术架构/数据库) must be indexed under parent category,
+// 2. Sub-category tags (e.g. 环境配置/构建) must be indexed under parent category,
 //    and category fallback search must respect the category filter.
-const comfy = await run({
+const build = await run({
   action: 'save',
-  title: '数据库连接池参数',
-  content: '连接池上限设为 20，获取连接超时 5 秒，空闲回收 30 秒。',
-  tags: ['技术架构/数据库'],
+  title: '构建缓存参数',
+  content: '本地构建时加上 no-cache 参数，否则会复用旧的缓存产物。',
+  tags: ['环境配置/构建'],
   importance: 3,
 })
 const other = await run({
   action: 'save',
   title: '调试说明',
-  content: '调试服务时留意环境变量与日志输出。',
+  content: '调试时留意环境变量和日志输出。',
   tags: ['项目事实/调试'],
   importance: 3,
 })
-const subCatHits = await run({ action: 'search', query: '连接池', category: '技术架构' })
+const subCatHits = await run({ action: 'search', query: '构建', category: '环境配置' })
 assert.equal(subCatHits.count, 1)
-assert.equal(subCatHits.memories[0].id, comfy.memories[0].id)
+assert.equal(subCatHits.memories[0].id, build.memories[0].id)
 
-// A term present only in 项目事实 while filtering category=技术架构 -> must return 0, not fall back
-const crossCatMiss = await run({ action: 'search', query: '日志输出', category: '技术架构' })
+// Search for a term present only in 项目事实 while filtering category=环境配置 -> must return 0, not fallback to 项目事实
+const crossCatMiss = await run({ action: 'search', query: '环境变量', category: '环境配置' })
 assert.equal(crossCatMiss.count, 0, 'category search miss must not fall back to other categories')
 
 // 3. update with new content (without relatedTo) must preserve existing relatedTo links
